@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panda EV — Operations Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg2: #161b22;
+    --bg3: #1c2330;
+    --card: #1e2736;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e6edf3;
+    --text2: #8b949e;
+    --text3: #6e7681;
+    --accent: #58a6ff;
+    --accent2: #1f6feb;
+    --green: #3fb950;
+    --green2: #238636;
+    --yellow: #d29922;
+    --yellow2: #f0c537;
+    --red: #f85149;
+    --purple: #bc8cff;
+    --teal: #39d353;
+    --orange: #f0883e;
+    --gold: #e3b341;
+    --radius: 12px;
+    --shadow: 0 4px 24px rgba(0,0,0,0.4);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.6; min-height: 100vh; }
+
+  /* ── HEADER ── */
+  .header { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 0 32px; display: flex; align-items: center; justify-content: space-between; height: 60px; position: sticky; top: 0; z-index: 100; }
+  .header-left { display: flex; align-items: center; gap: 16px; }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-icon { width: 32px; height: 32px; background: linear-gradient(135deg, #58a6ff, #3fb950); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .logo-text { font-size: 16px; font-weight: 600; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 12px; color: var(--text2); }
+  .header-badge { background: rgba(63,185,80,0.15); border: 1px solid rgba(63,185,80,0.3); color: var(--green); font-size: 11px; padding: 3px 10px; border-radius: 20px; display: flex; align-items: center; gap: 5px; }
+  .header-badge::before { content: ''; width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:0.4 } }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  #date-range-display { font-size: 12px; color: var(--text2); }
+
+  /* ── UPLOAD ── */
+  .upload-bar { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 10px 32px; display: flex; align-items: center; gap: 16px; }
+  .upload-label { display: flex; align-items: center; gap: 8px; background: var(--accent2); color: #fff; padding: 7px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; transition: background 0.2s; }
+  .upload-label:hover { background: #388bfd; }
+  .upload-label svg { width: 15px; height: 15px; }
+  #csv-input { display: none; }
+  #upload-status { font-size: 12px; color: var(--text2); }
+  #upload-status.success { color: var(--green); }
+  #upload-status.error { color: var(--red); }
+  .upload-hint { font-size: 12px; color: var(--text3); margin-left: auto; }
+
+  /* ── NAV TABS ── */
+  .nav { padding: 0 32px; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; gap: 4px; }
+  .nav-tab { padding: 12px 16px; font-size: 13px; color: var(--text2); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; white-space: nowrap; }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── MAIN ── */
+  .main { padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ── KPI ROW ── */
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; position: relative; overflow: hidden; transition: border-color 0.2s; }
+  .kpi-card:hover { border-color: var(--border2); }
+  .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; border-radius: var(--radius) var(--radius) 0 0; }
+  .kpi-card.blue::before { background: var(--accent); }
+  .kpi-card.green::before { background: var(--green); }
+  .kpi-card.yellow::before { background: var(--gold); }
+  .kpi-card.purple::before { background: var(--purple); }
+  .kpi-card.orange::before { background: var(--orange); }
+  .kpi-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .kpi-value { font-size: 26px; font-weight: 700; letter-spacing: -1px; line-height: 1.2; }
+  .kpi-sub { font-size: 11px; color: var(--text2); margin-top: 6px; }
+  .kpi-icon { position: absolute; right: 16px; top: 16px; font-size: 22px; opacity: 0.15; }
+
+  /* ── GRID ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-bottom: 16px; }
+  .grid-13 { display: grid; grid-template-columns: 1fr 1.6fr; gap: 16px; margin-bottom: 16px; }
+  .grid-31 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 900px) { .grid-2,.grid-3,.grid-13,.grid-31 { grid-template-columns: 1fr; } }
+
+  /* ── CARD ── */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; }
+  .card-sub { font-size: 11px; color: var(--text2); margin-bottom: 16px; }
+  .chart-wrap { position: relative; }
+
+  /* ── TABLE ── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead tr { border-bottom: 1px solid var(--border2); }
+  thead th { padding: 10px 12px; text-align: left; font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.6px; font-weight: 500; white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+  tbody tr:hover { background: rgba(255,255,255,0.03); }
+  tbody tr:last-child { border-bottom: none; }
+  td { padding: 10px 12px; color: var(--text); white-space: nowrap; }
+  .rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .rank-1 { background: rgba(227,179,65,0.2); color: var(--gold); }
+  .rank-2 { background: rgba(139,148,158,0.2); color: #c9d1d9; }
+  .rank-3 { background: rgba(205,127,50,0.15); color: #cd7f32; }
+  .rank-n { background: rgba(255,255,255,0.05); color: var(--text2); }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 500; }
+  .pill-blue { background: rgba(88,166,255,0.15); color: var(--accent); }
+  .pill-green { background: rgba(63,185,80,0.15); color: var(--green); }
+  .pill-yellow { background: rgba(240,197,55,0.15); color: var(--yellow2); }
+  .bar-cell { display: flex; align-items: center; gap: 8px; min-width: 100px; }
+  .bar-bg { flex: 1; background: rgba(255,255,255,0.06); border-radius: 4px; height: 6px; overflow: hidden; min-width: 60px; }
+  .bar-fill { height: 100%; border-radius: 4px; background: var(--accent); }
+
+  /* ── STATION CARDS ── */
+  .station-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .station-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; transition: border-color 0.2s; }
+  .station-card:hover { border-color: var(--border2); }
+  .station-name { font-size: 13px; font-weight: 600; margin-bottom: 12px; color: var(--text); }
+  .station-stat { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border); }
+  .station-stat:last-child { border: none; }
+  .station-stat-label { font-size: 11px; color: var(--text2); }
+  .station-stat-value { font-size: 13px; font-weight: 500; }
+  .station-rank { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; margin-bottom: 10px; }
+
+  /* ── DIVIDER ── */
+  .section-title { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 1px; margin: 28px 0 14px; display: flex; align-items: center; gap: 10px; }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ── PROGRESS BAR ── */
+  .progress-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .progress-label { font-size: 12px; color: var(--text2); width: 130px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .progress-bar { flex: 1; background: rgba(255,255,255,0.06); border-radius: 4px; height: 8px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+  .progress-val { font-size: 12px; font-weight: 600; width: 70px; text-align: right; flex-shrink: 0; }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+
+  /* ── FOOTER ── */
+  .footer { text-align: center; padding: 24px 32px; color: var(--text3); font-size: 12px; border-top: 1px solid var(--border); margin-top: 32px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="header-left">
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">Panda EV</div>
+        <div class="logo-sub">Operations Dashboard</div>
+      </div>
+    </div>
+    <div class="header-badge">Live</div>
+  </div>
+  <div class="header-right">
+    <span id="date-range-display">ข้อมูลล่าสุด: —</span>
+  </div>
+</header>
+
+<!-- UPLOAD BAR -->
+<div class="upload-bar">
+  <label class="upload-label" for="csv-input">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    อัปโหลด CSV
+  </label>
+  <input type="file" id="csv-input" accept=".csv">
+  <span id="upload-status">ยังไม่มีไฟล์ — ลาก CSV มาวาง หรือคลิกอัปโหลด</span>
+  <span class="upload-hint">รองรับ sessions export จาก Panda EV ทุกเวอร์ชัน</span>
+</div>
+
+<!-- NAV TABS -->
+<nav class="nav">
+  <div class="nav-tab active" onclick="switchTab('overview')">📊 ภาพรวม</div>
+  <div class="nav-tab" onclick="switchTab('stations')">📍 รายสาขา</div>
+  <div class="nav-tab" onclick="switchTab('customers')">👥 ลูกค้า</div>
+  <div class="nav-tab" onclick="switchTab('energy')">⚡ พลังงาน</div>
+  <div class="nav-tab" onclick="switchTab('revenue')">💰 รายได้</div>
+</nav>
+
+<!-- MAIN CONTENT -->
+<div class="main">
+
+  <!-- ══ PAGE: OVERVIEW ══ -->
+  <div id="page-overview" class="page active">
+    <div class="kpi-row">
+      <div class="kpi-card blue">
+        <div class="kpi-label">⚡ kWh รวม</div>
+        <div class="kpi-value" id="kpi-kwh">—</div>
+        <div class="kpi-sub" id="kpi-kwh-sub">ทุกสาขา</div>
+        <div class="kpi-icon">⚡</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">🔌 Sessions</div>
+        <div class="kpi-value" id="kpi-sessions">—</div>
+        <div class="kpi-sub" id="kpi-sessions-sub">การชาร์จทั้งหมด</div>
+        <div class="kpi-icon">🔌</div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-label">👥 ลูกค้า</div>
+        <div class="kpi-value" id="kpi-users">—</div>
+        <div class="kpi-sub" id="kpi-users-sub">unique users</div>
+        <div class="kpi-icon">👥</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">💰 รายได้</div>
+        <div class="kpi-value" id="kpi-revenue">—</div>
+        <div class="kpi-sub">ไม่รวม VAT (kip)</div>
+        <div class="kpi-icon">💰</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">⏱ เฉลี่ย/session</div>
+        <div class="kpi-value" id="kpi-dur">—</div>
+        <div class="kpi-sub">นาที</div>
+        <div class="kpi-icon">⏱</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">kWh รายวัน</div>
+        <div class="card-sub" id="daily-sub">—</div>
+        <div class="chart-wrap"><canvas id="chart-daily" height="200"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Sessions รายวัน</div>
+        <div class="card-sub">ปริมาณการชาร์จต่อวัน</div>
+        <div class="chart-wrap"><canvas id="chart-daily-sess" height="200"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid-31">
+      <div class="card">
+        <div class="card-title">การกระจายตามชั่วโมง (Hourly Heatmap)</div>
+        <div class="card-sub">sessions ตามช่วงเวลาของวัน</div>
+        <div class="chart-wrap"><canvas id="chart-hourly" height="160"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">ช่วงเวลา (Shift)</div>
+        <div class="card-sub">สัดส่วน sessions รายช่วง</div>
+        <div class="chart-wrap"><canvas id="chart-shift" height="160"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">สัดส่วนหัวชาร์จ</div>
+        <div class="card-sub">CCS2 vs GBT — sessions ทั้งหมด</div>
+        <div class="chart-wrap"><canvas id="chart-plug" height="180"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">ยี่ห้อรถยนต์ Top 10</div>
+        <div class="card-sub">จากข้อมูลที่มีในระบบ</div>
+        <div class="chart-wrap"><canvas id="chart-brand" height="180"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE: STATIONS ══ -->
+  <div id="page-stations" class="page">
+    <div class="section-title">สรุปรายสาขา</div>
+    <div class="station-grid" id="station-cards"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">kWh รายสาขา</div>
+        <div class="card-sub">เปรียบเทียบพลังงานทุกสาขา</div>
+        <div class="chart-wrap"><canvas id="chart-st-kwh" height="220"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Sessions รายสาขา</div>
+        <div class="card-sub">จำนวนการชาร์จแต่ละสาขา</div>
+        <div class="chart-wrap"><canvas id="chart-st-sess" height="220"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">CCS2 vs GBT รายสาขา</div>
+        <div class="card-sub">เปรียบเทียบประเภทหัวชาร์จ</div>
+        <div class="chart-wrap"><canvas id="chart-st-plug" height="220"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Shift รายสาขา</div>
+        <div class="card-sub">กระจายตามช่วงเวลาของแต่ละสาขา</div>
+        <div class="chart-wrap"><canvas id="chart-st-shift" height="220"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE: CUSTOMERS ══ -->
+  <div id="page-customers" class="page">
+    <div class="kpi-row">
+      <div class="kpi-card blue">
+        <div class="kpi-label">👥 ลูกค้าทั้งหมด</div>
+        <div class="kpi-value" id="kpi-cu-total">—</div>
+        <div class="kpi-sub">unique users</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">⚡ Avg kWh/user</div>
+        <div class="kpi-value" id="kpi-cu-avgkwh">—</div>
+        <div class="kpi-sub">เฉลี่ยต่อคน</div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-label">🔌 Avg sessions/user</div>
+        <div class="kpi-value" id="kpi-cu-avgsess">—</div>
+        <div class="kpi-sub">เฉลี่ยต่อคน</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">🏆 Top user kWh</div>
+        <div class="kpi-value" id="kpi-cu-top">—</div>
+        <div class="kpi-sub" id="kpi-cu-top-name">—</div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">
+        Top 50 ลูกค้า — kWh สูงสุด
+        <span id="cu-period" style="font-size:11px;color:var(--text2);font-weight:400;"></span>
+      </div>
+      <div class="card-sub">เรียงจากการใช้พลังงานมากที่สุด พร้อมเบอร์โทรและ sessions</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:48px;">#</th>
+              <th>ชื่อลูกค้า</th>
+              <th>เบอร์โทร</th>
+              <th>kWh รวม</th>
+              <th>Sessions</th>
+              <th>Avg kWh</th>
+              <th>รายได้ (kip)</th>
+              <th>สัดส่วน</th>
+            </tr>
+          </thead>
+          <tbody id="customer-table"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE: ENERGY ══ -->
+  <div id="page-energy" class="page">
+    <div class="kpi-row">
+      <div class="kpi-card blue">
+        <div class="kpi-label">⚡ kWh รวม</div>
+        <div class="kpi-value" id="kpi-en-kwh">—</div>
+        <div class="kpi-sub">ทั้งหมด</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">📊 Avg kWh/session</div>
+        <div class="kpi-value" id="kpi-en-avg">—</div>
+        <div class="kpi-sub">เฉลี่ยต่อการชาร์จ</div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-label">🏆 Peak day kWh</div>
+        <div class="kpi-value" id="kpi-en-peak">—</div>
+        <div class="kpi-sub" id="kpi-en-peak-day">—</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">⏰ Peak hour</div>
+        <div class="kpi-value" id="kpi-en-hour">—</div>
+        <div class="kpi-sub">ชั่วโมงที่คนชาร์จมากสุด</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">kWh สะสมรายวัน (Cumulative)</div>
+        <div class="card-sub">การเติบโตของพลังงานสะสม</div>
+        <div class="chart-wrap"><canvas id="chart-cumkwh" height="200"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">การกระจาย kWh ต่อ session</div>
+        <div class="card-sub">histogram ขนาด session</div>
+        <div class="chart-wrap"><canvas id="chart-kwh-hist" height="200"></canvas></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">Hourly kWh Profile</div>
+      <div class="card-sub">พลังงานตามชั่วโมงของวัน (0–23น.)</div>
+      <div class="chart-wrap"><canvas id="chart-hourly-kwh" height="180"></canvas></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">kWh รายสาขา — CCS2</div>
+        <div class="card-sub">พลังงานจาก DC Fast Charge</div>
+        <div id="energy-ccs2"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">kWh รายสาขา — GBT</div>
+        <div class="card-sub">พลังงานจากหัวชาร์จ GBT</div>
+        <div id="energy-gbt"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ PAGE: REVENUE ══ -->
+  <div id="page-revenue" class="page">
+    <div class="kpi-row">
+      <div class="kpi-card green">
+        <div class="kpi-label">💰 รายได้รวม</div>
+        <div class="kpi-value" id="kpi-rev-total">—</div>
+        <div class="kpi-sub">ไม่รวม VAT (kip)</div>
+      </div>
+      <div class="kpi-card yellow">
+        <div class="kpi-label">🧾 VAT</div>
+        <div class="kpi-value" id="kpi-rev-vat">—</div>
+        <div class="kpi-sub">ภาษีมูลค่าเพิ่ม (kip)</div>
+      </div>
+      <div class="kpi-card blue">
+        <div class="kpi-label">💵 รายได้รวม+VAT</div>
+        <div class="kpi-value" id="kpi-rev-gross">—</div>
+        <div class="kpi-sub">รวมทุกรายการ (kip)</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">📈 Avg/session</div>
+        <div class="kpi-value" id="kpi-rev-avg">—</div>
+        <div class="kpi-sub">เฉลี่ยต่อการชาร์จ (kip)</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">🅿 Parking fee</div>
+        <div class="kpi-value" id="kpi-rev-park">—</div>
+        <div class="kpi-sub">ค่าจอดรวม (kip)</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">รายได้รายวัน</div>
+        <div class="card-sub">energy cost (ไม่รวม VAT)</div>
+        <div class="chart-wrap"><canvas id="chart-rev-daily" height="200"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">รายได้รายสาขา</div>
+        <div class="card-sub">เปรียบเทียบ 5 สาขา</div>
+        <div class="chart-wrap"><canvas id="chart-rev-station" height="200"></canvas></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">Top 20 ลูกค้า — รายได้สูงสุด</div>
+      <div class="card-sub">เรียงตาม energy_cost</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:48px;">#</th>
+              <th>ลูกค้า</th>
+              <th>รายได้ (kip)</th>
+              <th>Sessions</th>
+              <th>kWh</th>
+              <th>ราคา/kWh</th>
+              <th>สัดส่วน</th>
+            </tr>
+          </thead>
+          <tbody id="revenue-table"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<footer class="footer">
+  Panda EV Operations Dashboard · อัปเดตอัตโนมัติเมื่ออัปโหลด CSV ใหม่
+</footer>
+
+<script>
+// ════════════════════════════════════════════
+//  CHART REGISTRY — destroy before recreate
+// ════════════════════════════════════════════
+const chartRegistry = {};
+function getOrCreate(id, type, data, options) {
+  if (chartRegistry[id]) { chartRegistry[id].destroy(); }
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  chartRegistry[id] = new Chart(ctx, { type, data, options });
+  return chartRegistry[id];
+}
+
+// ════════════════════════════════════════════
+//  COLORS
+// ════════════════════════════════════════════
+const C = {
+  blue: '#58a6ff', green: '#3fb950', yellow: '#e3b341', orange: '#f0883e',
+  purple: '#bc8cff', red: '#f85149', teal: '#39d353', cyan: '#56d364',
+  station: ['#58a6ff','#3fb950','#e3b341','#f0883e','#bc8cff'],
+  stationAlpha: ['rgba(88,166,255,0.15)','rgba(63,185,80,0.15)','rgba(227,179,65,0.15)','rgba(240,136,62,0.15)','rgba(188,140,255,0.15)'],
+};
+const CHART_DEFAULTS = {
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { ticks: { color: '#8b949e', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' }, border: { color: 'rgba(255,255,255,0.1)' } },
+    y: { ticks: { color: '#8b949e', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' }, border: { color: 'rgba(255,255,255,0.1)' } }
+  }
+};
+function deepMerge(target, src) {
+  for (const k in src) {
+    if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k])) {
+      target[k] = target[k] || {};
+      deepMerge(target[k], src[k]);
+    } else { target[k] = src[k]; }
+  }
+  return target;
+}
+function opts(overrides = {}) { return deepMerge(JSON.parse(JSON.stringify(CHART_DEFAULTS)), overrides); }
+
+// ════════════════════════════════════════════
+//  UPLOAD
+// ════════════════════════════════════════════
+document.getElementById('csv-input').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const status = document.getElementById('upload-status');
+  status.className = '';
+  status.textContent = `⏳ กำลังโหลด ${file.name}...`;
+  Papa.parse(file, {
+    header: true, skipEmptyLines: true, dynamicTyping: true,
+    complete: function(results) {
+      try {
+        processData(results.data);
+        status.className = 'success';
+        status.textContent = `✅ โหลดสำเร็จ — ${results.data.length.toLocaleString()} rows จาก ${file.name}`;
+      } catch(err) {
+        status.className = 'error';
+        status.textContent = `❌ Error: ${err.message}`;
+      }
+    },
+    error: function(err) {
+      status.className = 'error';
+      status.textContent = `❌ Parse error: ${err.message}`;
+    }
+  });
+});
+
+// Drag & drop
+document.body.addEventListener('dragover', e => e.preventDefault());
+document.body.addEventListener('drop', e => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  if (file && file.name.endsWith('.csv')) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    document.getElementById('csv-input').files = dt.files;
+    document.getElementById('csv-input').dispatchEvent(new Event('change'));
+  }
+});
+
+// ════════════════════════════════════════════
+//  DATA PROCESSING
+// ════════════════════════════════════════════
+function processData(raw) {
+  // Parse dates & clean
+  const rows = raw.map(r => ({
+    ...r,
+    _date: r.session_date ? new Date(r.session_date) : null,
+    _day: r.session_date ? String(new Date(r.session_date).getDate()).padStart(2,'0') + '/' + String(new Date(r.session_date).getMonth()+1).padStart(2,'0') : null,
+    _hour: r.started_at ? new Date(r.started_at).getHours() : null,
+    energy_kwh: Number(r.energy_kwh) || 0,
+    energy_cost: Number(r.energy_cost) || 0,
+    vat_amount: Number(r.vat_amount) || 0,
+    parking_fee: Number(r.parking_fee) || 0,
+    duration_minutes: Number(r.duration_minutes) || 0,
+  })).filter(r => r._date);
+
+  // Sort by date
+  rows.sort((a,b) => a._date - b._date);
+
+  const allDates = [...new Set(rows.map(r => r._day))];
+  const minDate = rows[0]?._date;
+  const maxDate = rows[rows.length-1]?._date;
+  const fmt = d => d ? `${d.getDate()} ${['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][d.getMonth()]} ${d.getFullYear()}` : '—';
+  document.getElementById('date-range-display').textContent = `${fmt(minDate)} — ${fmt(maxDate)}`;
+
+  // Aggregations
+  const totalKwh = rows.reduce((s,r) => s+r.energy_kwh, 0);
+  const totalSess = rows.length;
+  const totalUsers = new Set(rows.map(r=>r.user_name)).size;
+  const totalRev = rows.reduce((s,r) => s+r.energy_cost, 0);
+  const totalVat = rows.reduce((s,r) => s+r.vat_amount, 0);
+  const totalPark = rows.reduce((s,r) => s+r.parking_fee, 0);
+  const avgDur = rows.reduce((s,r) => s+r.duration_minutes, 0) / totalSess;
+
+  // Daily
+  const byDay = {};
+  rows.forEach(r => {
+    if (!r._day) return;
+    byDay[r._day] = byDay[r._day] || { kwh:0, sessions:0, revenue:0, users:new Set() };
+    byDay[r._day].kwh += r.energy_kwh;
+    byDay[r._day].sessions++;
+    byDay[r._day].revenue += r.energy_cost;
+    byDay[r._day].users.add(r.user_name);
+  });
+  const days = Object.keys(byDay).sort();
+  const dailyKwh = days.map(d => +byDay[d].kwh.toFixed(2));
+  const dailySess = days.map(d => byDay[d].sessions);
+  const dailyRev = days.map(d => +byDay[d].revenue.toFixed(0));
+
+  // Peak day
+  const peakDayIdx = dailyKwh.indexOf(Math.max(...dailyKwh));
+  const peakDayVal = dailyKwh[peakDayIdx];
+  const peakDayLabel = days[peakDayIdx];
+
+  // Hourly
+  const byHour = Array(24).fill(0).map(()=>({sessions:0,kwh:0}));
+  rows.forEach(r => { if(r._hour!==null) { byHour[r._hour].sessions++; byHour[r._hour].kwh+=r.energy_kwh; } });
+  const peakHour = byHour.indexOf(byHour.reduce((max,h,i,arr)=>h.sessions>arr[max].sessions?i:max, 0));
+
+  // Stations
+  const stations = [...new Set(rows.map(r=>r.station_name).filter(Boolean))].sort();
+  const bySt = {};
+  stations.forEach(s => { bySt[s] = {kwh:0,sessions:0,revenue:0,users:new Set(),dur:0,ccs2:0,gbt:0,ccs2kwh:0,gbtKwh:0,morning:0,afternoon:0,evening:0,night:0}; });
+  rows.forEach(r => {
+    if (!r.station_name || !bySt[r.station_name]) return;
+    const s = bySt[r.station_name];
+    s.kwh += r.energy_kwh; s.sessions++; s.revenue += r.energy_cost; s.users.add(r.user_name); s.dur += r.duration_minutes;
+    if (r.plug_type==='CCS2') { s.ccs2++; s.ccs2kwh+=r.energy_kwh; } else { s.gbt++; s.gbtKwh+=r.energy_kwh; }
+    if (r.shift) s[r.shift] = (s[r.shift]||0)+1;
+  });
+  const stKwh = stations.map(s => +bySt[s].kwh.toFixed(2));
+  const stSess = stations.map(s => bySt[s].sessions);
+  const stRev = stations.map(s => +bySt[s].revenue.toFixed(0));
+  const stShortNames = stations.map(s => s.replace('Panda EV — ',''));
+
+  // Plug
+  const plugData = { CCS2: rows.filter(r=>r.plug_type==='CCS2').length, GBT: rows.filter(r=>r.plug_type==='GBT').length };
+  const ccs2Kwh = rows.filter(r=>r.plug_type==='CCS2').reduce((s,r)=>s+r.energy_kwh,0);
+  const gbtKwh = rows.filter(r=>r.plug_type==='GBT').reduce((s,r)=>s+r.energy_kwh,0);
+
+  // Brands
+  const brandMap = {};
+  rows.forEach(r => { if (r.vehicle_brand) { const b=String(r.vehicle_brand).trim().toLowerCase(); brandMap[b]=(brandMap[b]||0)+1; } });
+  const brandMerged = {};
+  Object.entries(brandMap).forEach(([k,v]) => { const key=k.charAt(0).toUpperCase()+k.slice(1); brandMerged[key]=(brandMerged[key]||0)+v; });
+  const topBrands = Object.entries(brandMerged).sort((a,b)=>b[1]-a[1]).slice(0,10);
+
+  // Users
+  const userMap = {};
+  rows.forEach(r => {
+    if (!r.user_name) return;
+    userMap[r.user_name] = userMap[r.user_name] || { kwh:0, sessions:0, revenue:0, phone: r.user_phone||'' };
+    userMap[r.user_name].kwh += r.energy_kwh;
+    userMap[r.user_name].sessions++;
+    userMap[r.user_name].revenue += r.energy_cost;
+    if (!userMap[r.user_name].phone && r.user_phone) userMap[r.user_name].phone = r.user_phone;
+  });
+  const topUsers = Object.entries(userMap).map(([name,d])=>({name,...d})).sort((a,b)=>b.kwh-a.kwh);
+  const topRevUsers = [...topUsers].sort((a,b)=>b.revenue-a.revenue).slice(0,20);
+
+  // kWh histogram
+  const hist = Array(10).fill(0);
+  const histMax = 80;
+  rows.forEach(r => { const bucket = Math.min(Math.floor(r.energy_kwh / (histMax/10)), 9); hist[bucket]++; });
+  const histLabels = Array(10).fill(0).map((_,i) => `${i*8}–${(i+1)*8}`);
+
+  // Cumulative kWh
+  let cumSum = 0;
+  const cumKwh = dailyKwh.map(v => { cumSum += v; return +cumSum.toFixed(2); });
+
+  // ─── UPDATE UI ───
+  // KPIs
+  document.getElementById('kpi-kwh').textContent = fmtNum(totalKwh, 1);
+  document.getElementById('kpi-kwh-sub').textContent = `${totalSess.toLocaleString()} sessions`;
+  document.getElementById('kpi-sessions').textContent = totalSess.toLocaleString();
+  document.getElementById('kpi-users').textContent = totalUsers.toLocaleString();
+  document.getElementById('kpi-revenue').textContent = fmtKip(totalRev);
+  document.getElementById('kpi-dur').textContent = avgDur.toFixed(1);
+
+  document.getElementById('daily-sub').textContent = `ทั้งหมด ${days.length} วัน | วันพีค: ${peakDayLabel} (${fmtNum(peakDayVal,1)} kWh)`;
+
+  // Energy KPIs
+  document.getElementById('kpi-en-kwh').textContent = fmtNum(totalKwh,1);
+  document.getElementById('kpi-en-avg').textContent = (totalKwh/totalSess).toFixed(1);
+  document.getElementById('kpi-en-peak').textContent = fmtNum(peakDayVal,1);
+  document.getElementById('kpi-en-peak-day').textContent = peakDayLabel;
+  document.getElementById('kpi-en-hour').textContent = `${peakHour}:00`;
+
+  // Revenue KPIs
+  document.getElementById('kpi-rev-total').textContent = fmtKip(totalRev);
+  document.getElementById('kpi-rev-vat').textContent = fmtKip(totalVat);
+  document.getElementById('kpi-rev-gross').textContent = fmtKip(totalRev+totalVat);
+  document.getElementById('kpi-rev-avg').textContent = Math.round(totalRev/totalSess).toLocaleString();
+  document.getElementById('kpi-rev-park').textContent = fmtKip(totalPark);
+
+  // Customer KPIs
+  document.getElementById('kpi-cu-total').textContent = totalUsers.toLocaleString();
+  document.getElementById('kpi-cu-avgkwh').textContent = (totalKwh/totalUsers).toFixed(1);
+  document.getElementById('kpi-cu-avgsess').textContent = (totalSess/totalUsers).toFixed(1);
+  if (topUsers[0]) {
+    document.getElementById('kpi-cu-top').textContent = fmtNum(topUsers[0].kwh,1);
+    document.getElementById('kpi-cu-top-name').textContent = topUsers[0].name.substring(0,20);
+  }
+  document.getElementById('cu-period').textContent = `${fmt(minDate)} – ${fmt(maxDate)}`;
+
+  // ─── CHARTS ───
+  const dayColors = days.map(d => {
+    const v = byDay[d].kwh;
+    if (v === Math.max(...dailyKwh)) return C.green;
+    if (v === Math.min(...dailyKwh)) return '#f85149';
+    return C.blue;
+  });
+
+  // Daily kWh
+  getOrCreate('chart-daily','bar',{
+    labels: days,
+    datasets:[{ data: dailyKwh, backgroundColor: dayColors, borderRadius:4, borderSkipped:false }]
+  }, opts({ plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label:c=>` ${c.parsed.y.toLocaleString()} kWh` }}}, scales:{ x:{ ticks:{...CHART_DEFAULTS.scales.x.ticks, maxRotation:45} }, y:{ ticks:{...CHART_DEFAULTS.scales.y.ticks, callback:v=>v>=1000?v/1000+'k':v} } } }));
+
+  // Daily sessions
+  getOrCreate('chart-daily-sess','bar',{
+    labels: days,
+    datasets:[{ data: dailySess, backgroundColor: C.purple, borderRadius:4, borderSkipped:false }]
+  }, opts({ scales:{ x:{ ticks:{...CHART_DEFAULTS.scales.x.ticks, maxRotation:45} }, y:{...CHART_DEFAULTS.scales.y} } }));
+
+  // Hourly
+  getOrCreate('chart-hourly','bar',{
+    labels: Array(24).fill(0).map((_,i)=>`${i}h`),
+    datasets:[{ data: byHour.map(h=>h.sessions), backgroundColor: byHour.map(h=>{ const r=h.sessions/Math.max(...byHour.map(x=>x.sessions)); return `rgba(88,166,255,${0.2+r*0.8})`; }), borderRadius:3, borderSkipped:false }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks}} } }));
+
+  // Shift
+  const shiftData = {};
+  rows.forEach(r => { if(r.shift) shiftData[r.shift]=(shiftData[r.shift]||0)+1; });
+  const shiftLabels = ['morning','afternoon','evening','night'];
+  const shiftColors = [C.yellow,C.orange,C.purple,C.blue];
+  getOrCreate('chart-shift','doughnut',{
+    labels: shiftLabels.map(s=>({morning:'เช้า',afternoon:'บ่าย',evening:'เย็น',night:'กลางคืน'})[s]),
+    datasets:[{ data: shiftLabels.map(s=>shiftData[s]||0), backgroundColor: shiftColors, borderWidth:2, borderColor:'#1e2736', hoverOffset:6 }]
+  }, opts({ cutout:'60%', plugins:{ legend:{ display:true, position:'right', labels:{ color:'#8b949e', font:{size:11}, boxWidth:10, padding:8 } } } }));
+
+  // Plug
+  getOrCreate('chart-plug','doughnut',{
+    labels:[`GBT (${Math.round(plugData.GBT/(plugData.GBT+plugData.CCS2)*100)}%)`, `CCS2 (${Math.round(plugData.CCS2/(plugData.GBT+plugData.CCS2)*100)}%)`],
+    datasets:[{ data:[plugData.GBT, plugData.CCS2], backgroundColor:[C.blue,C.yellow], borderWidth:2, borderColor:'#1e2736', hoverOffset:6 }]
+  }, opts({ cutout:'58%', plugins:{ legend:{ display:true, position:'right', labels:{ color:'#8b949e', font:{size:11}, boxWidth:10, padding:8 } } } }));
+
+  // Brands
+  getOrCreate('chart-brand','bar',{
+    labels: topBrands.map(b=>b[0]),
+    datasets:[{ data: topBrands.map(b=>b[1]), backgroundColor: topBrands.map((_,i)=>C.station[i%5]), borderRadius:4, borderSkipped:false }]
+  }, opts({ indexAxis:'y', scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks, font:{size:11}}, grid:{display:false}} } }));
+
+  // Station kWh
+  getOrCreate('chart-st-kwh','bar',{
+    labels: stShortNames,
+    datasets:[{ data: stKwh, backgroundColor: C.station, borderRadius:4, borderSkipped:false }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks, callback:v=>v>=1000?v/1000+'k':v}} } }));
+
+  // Station sessions
+  getOrCreate('chart-st-sess','bar',{
+    labels: stShortNames,
+    datasets:[{ data: stSess, backgroundColor: C.station, borderRadius:4, borderSkipped:false }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks}} } }));
+
+  // Station plug
+  getOrCreate('chart-st-plug','bar',{
+    labels: stShortNames,
+    datasets:[
+      { label:'GBT', data: stations.map(s=>bySt[s].gbt), backgroundColor: C.blue, borderRadius:3 },
+      { label:'CCS2', data: stations.map(s=>bySt[s].ccs2), backgroundColor: C.yellow, borderRadius:3 }
+    ]
+  }, opts({ plugins:{ legend:{ display:true, labels:{color:'#8b949e',font:{size:11},boxWidth:10} } }, scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks}} } }));
+
+  // Station shift
+  const shiftColors2 = { morning:C.yellow, afternoon:C.orange, evening:C.purple, night:C.blue };
+  getOrCreate('chart-st-shift','bar',{
+    labels: stShortNames,
+    datasets: ['morning','afternoon','evening','night'].map(sh=>({
+      label: {morning:'เช้า',afternoon:'บ่าย',evening:'เย็น',night:'กลางคืน'}[sh],
+      data: stations.map(s=>bySt[s][sh]||0),
+      backgroundColor: shiftColors2[sh], borderRadius:2
+    }))
+  }, opts({ plugins:{ legend:{ display:true, labels:{color:'#8b949e',font:{size:11},boxWidth:10,padding:8} } }, scales:{ x:{ stacked:true, ticks:{...CHART_DEFAULTS.scales.x.ticks} }, y:{ stacked:true, ticks:{...CHART_DEFAULTS.scales.y.ticks} } } }));
+
+  // Cumulative kWh
+  getOrCreate('chart-cumkwh','line',{
+    labels: days,
+    datasets:[{ data: cumKwh, borderColor: C.green, backgroundColor:'rgba(63,185,80,0.08)', fill:true, tension:0.3, borderWidth:2, pointRadius:0 }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks, maxRotation:45}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks, callback:v=>v>=1000?v/1000+'k':v}} } }));
+
+  // kWh histogram
+  getOrCreate('chart-kwh-hist','bar',{
+    labels: histLabels.map(l=>l+' kWh'),
+    datasets:[{ data: hist, backgroundColor: C.teal, borderRadius:4, borderSkipped:false }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks, maxRotation:45}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks}} } }));
+
+  // Hourly kWh
+  getOrCreate('chart-hourly-kwh','line',{
+    labels: Array(24).fill(0).map((_,i)=>`${i}:00`),
+    datasets:[{ data: byHour.map(h=>+h.kwh.toFixed(1)), borderColor:C.yellow, backgroundColor:'rgba(227,179,65,0.08)', fill:true, tension:0.4, borderWidth:2, pointRadius:0 }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks, callback:v=>v>=1000?v/1000+'k':v}} } }));
+
+  // Revenue daily
+  getOrCreate('chart-rev-daily','bar',{
+    labels: days,
+    datasets:[{ data: dailyRev, backgroundColor: C.green, borderRadius:4, borderSkipped:false }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks, maxRotation:45}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks, callback:v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1000?(v/1000).toFixed(0)+'K':v}} } }));
+
+  // Revenue by station
+  getOrCreate('chart-rev-station','bar',{
+    labels: stShortNames,
+    datasets:[{ data: stRev, backgroundColor: C.station, borderRadius:4, borderSkipped:false }]
+  }, opts({ scales:{ x:{ticks:{...CHART_DEFAULTS.scales.x.ticks}}, y:{ticks:{...CHART_DEFAULTS.scales.y.ticks, callback:v=>v>=1e6?(v/1e6).toFixed(1)+'M':v}} } }));
+
+  // Station cards
+  const stByKwh = [...stations].sort((a,b)=>bySt[b].kwh-bySt[a].kwh);
+  document.getElementById('station-cards').innerHTML = stByKwh.map((s,i) => {
+    const d = bySt[s]; const name = s.replace('Panda EV — ','');
+    const rankColors = ['#e3b341','#c9d1d9','#cd7f32','#58a6ff','#bc8cff'];
+    return `<div class="station-card">
+      <div><span class="station-rank" style="background:${rankColors[i]}22;color:${rankColors[i]};">อันดับ ${i+1}</span></div>
+      <div class="station-name">📍 ${name}</div>
+      <div class="station-stat"><span class="station-stat-label">kWh รวม</span><span class="station-stat-value" style="color:${C.station[i]}">${fmtNum(d.kwh,1)}</span></div>
+      <div class="station-stat"><span class="station-stat-label">Sessions</span><span class="station-stat-value">${d.sessions.toLocaleString()}</span></div>
+      <div class="station-stat"><span class="station-stat-label">ลูกค้า</span><span class="station-stat-value">${d.users.size.toLocaleString()}</span></div>
+      <div class="station-stat"><span class="station-stat-label">รายได้</span><span class="station-stat-value">${fmtKip(d.revenue)}</span></div>
+      <div class="station-stat"><span class="station-stat-label">Avg duration</span><span class="station-stat-value">${(d.dur/d.sessions).toFixed(1)} min</span></div>
+      <div class="station-stat"><span class="station-stat-label">CCS2 / GBT</span><span class="station-stat-value">${d.ccs2} / ${d.gbt}</span></div>
+    </div>`;
+  }).join('');
+
+  // Energy plug breakdown
+  ['ccs2','gbt'].forEach((plug,pi) => {
+    const key = plug==='ccs2' ? 'ccs2kwh' : 'gbtKwh';
+    const max = Math.max(...stations.map(s=>bySt[s][key]));
+    document.getElementById(`energy-${plug}`).innerHTML = stations.map((s,i) => {
+      const val = bySt[s][key];
+      return `<div class="progress-row">
+        <div class="progress-label" title="${s.replace('Panda EV — ','')}">${s.replace('Panda EV — ','')}</div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${max?val/max*100:0}%;background:${C.station[i]};"></div></div>
+        <div class="progress-val" style="color:${C.station[i]}">${fmtNum(val,1)}</div>
+      </div>`;
+    }).join('');
+  });
+
+  // Customer table
+  const cu50 = topUsers.slice(0,50);
+  const maxCuKwh = cu50[0]?.kwh || 1;
+  document.getElementById('customer-table').innerHTML = cu50.map((u,i) => {
+    const rankCls = i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':'rank-n';
+    const phone = u.phone ? String(u.phone).replace(/\.0$/,'').replace(/e\+\d+/,'') : '—';
+    return `<tr>
+      <td><span class="rank-badge ${rankCls}">${i+1}</span></td>
+      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;">${u.name}</td>
+      <td style="color:var(--text2);font-family:monospace;">${phone}</td>
+      <td style="color:${C.green};font-weight:600;">${fmtNum(u.kwh,2)}</td>
+      <td>${u.sessions}</td>
+      <td style="color:var(--text2)">${(u.kwh/u.sessions).toFixed(1)}</td>
+      <td>${fmtKip(u.revenue)}</td>
+      <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:${u.kwh/maxCuKwh*100}%"></div></div><span style="font-size:11px;color:var(--text2)">${(u.kwh/totalKwh*100).toFixed(1)}%</span></div></td>
+    </tr>`;
+  }).join('');
+
+  // Revenue table
+  const maxRevU = topRevUsers[0]?.revenue || 1;
+  document.getElementById('revenue-table').innerHTML = topRevUsers.map((u,i) => {
+    const rankCls = i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':'rank-n';
+    const pricePerKwh = u.kwh > 0 ? (u.revenue/u.kwh).toFixed(0) : '—';
+    return `<tr>
+      <td><span class="rank-badge ${rankCls}">${i+1}</span></td>
+      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;">${u.name}</td>
+      <td style="color:${C.green};font-weight:600;">${fmtKip(u.revenue)}</td>
+      <td>${u.sessions}</td>
+      <td style="color:var(--text2)">${fmtNum(u.kwh,1)}</td>
+      <td style="color:var(--text2)">${pricePerKwh}</td>
+      <td><div class="bar-cell"><div class="bar-bg"><div class="bar-fill" style="width:${u.revenue/maxRevU*100}%;background:${C.green}"></div></div><span style="font-size:11px;color:var(--text2)">${(u.revenue/totalRev*100).toFixed(1)}%</span></div></td>
+    </tr>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════
+//  HELPERS
+// ════════════════════════════════════════════
+function fmtNum(v, dec=0) {
+  if (v >= 1000000) return (v/1000000).toFixed(1)+'M';
+  if (v >= 1000) return (v/1000).toFixed(1)+'k';
+  return v.toFixed(dec);
+}
+function fmtKip(v) {
+  if (v >= 1e9) return (v/1e9).toFixed(2)+'B';
+  if (v >= 1e6) return (v/1e6).toFixed(1)+'M';
+  if (v >= 1e3) return (v/1e3).toFixed(0)+'K';
+  return v.toLocaleString();
+}
+
+// ════════════════════════════════════════════
+//  TAB NAVIGATION
+// ════════════════════════════════════════════
+function switchTab(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ════════════════════════════════════════════
+//  LOAD DEMO DATA ON START
+// ════════════════════════════════════════════
+const DEMO = [
+  {session_id:'demo-1',station_name:'Panda EV — Phonsay',user_name:'Demo User',user_phone:'8560000000001',vehicle_brand:'BYD',plug_type:'GBT',started_at:'2026-06-10 10:00:00',duration_minutes:25,energy_kwh:28.5,energy_cost:56970,vat_amount:6637,parking_fee:5700,unplug_fee:7000,estimated_cost:76307,wallet_balance:100000,status:'COMPLETED',session_date:'2026-06-10',shift:'morning',last_seen:'2026-06-10 10:25:00'},
+];
+// Just show empty state – user uploads their own
+</script>
+</body>
+</html>
